@@ -1,95 +1,142 @@
-// exercises.js — 各動作的幾何比例計算（不碰計數狀態，回傳正規化後的 A 值）
+// exercises.js — 每個動作「量什麼」
 
 export const LM = Object.freeze({
-  noseTip: 1,
-  upperLipIn: 13,
-  lowerLipIn: 14,
-  eyeOuterRight: 33,
-  mouthLeft: 61,
-  cheekRightLower: 205,
-  faceLeft: 234,
-  eyeOuterLeft: 263,
-  mouthRight: 291,
-  cheekLeftLower: 425,
-  faceRight: 454,
+  mouthLeft: 61,    // 左嘴角
+  mouthRight: 291,  // 右嘴角
+  upperLipIn: 13,   // 上唇內緣中央
+  lowerLipIn: 14,   // 下唇內緣中央
+  faceLeft: 234,    // 左臉外緣
+  faceRight: 454,   // 右臉外緣
+  cheekLeftLower: 57,  // 左臉頰鼓起
+  cheekRightLower: 192, // 右臉頰鼓起
+  noseTip: 1,           // 鼻尖作為臉部中央參考點
+  eyeOuterLeft: 33,     // 左眼外眼角
+  eyeOuterRight: 263,   // 右眼外眼角
 });
 
-function dist2D(a, b, w = 1, h = 1) {
-  return Math.hypot((a.x - b.x) * w, (a.y - b.y) * h);
+// 兩點距離公式（換算成像素）
+export function dist(p, q, width, height) {
+  const dx = (p.x - q.x) * width;
+  const dy = (p.y - q.y) * height;
+  return Math.hypot(dx, dy);
 }
 
-// 單側鼓腮共用計算（和豚鼓鼓）
-function measureCheekPuff(lm, cheekIndex, w = 1, h = 1) {
-  const leftEye = lm[LM.eyeOuterLeft];
-  const rightEye = lm[LM.eyeOuterRight];
-  const nose = lm[LM.noseTip];
-  const cheek = lm[cheekIndex];
-
-  // 1. 兩眼外眼角距離（比例尺）
-  const eyeDist = dist2D(leftEye, rightEye, w, h);
-  if (eyeDist === 0) return 0;
-
-  // 2. 兩眼中心點（位於頭部旋轉軸心，轉頭時比鼻尖穩定）
-  const midX = (leftEye.x + rightEye.x) / 2;
-  const midY = (leftEye.y + rightEye.y) / 2;
-  const midZ = ((leftEye.z || 0) + (rightEye.z || 0)) / 2;
-
-  // 3. 防歪頭、防轉頭：頭歪斜超過約 10 度或明顯轉頭時直接回傳 0（不計分）
-  const isTilted = Math.abs((leftEye.y - rightEye.y) * h) / eyeDist > 0.18;
-  const isTurned = Math.abs((nose.x - midX) * w) / eyeDist > 0.22;
-  if (isTilted || isTurned) return 0;
-
-  // 4. 結合「2D 臉頰外擴距離」與「Z 軸向前凸出深度」（MediaPipe 中 Z 越小代表越靠近鏡頭）
-  const dist2DCheek = Math.hypot((cheek.x - midX) * w, (cheek.y - midY) * h) / eyeDist;
-  const forwardProtrusion = Math.max(0, midZ - (cheek.z || 0));
-
-  return dist2DCheek + forwardProtrusion * 2.0;
+export function faceWidth(lm, width, height) {
+  return dist(
+    lm[LM.faceLeft],
+    lm[LM.faceRight],
+    width,
+    height
+  );
 }
 
 export const EXERCISES = Object.freeze({
-  // 章魚吸盤（嘟嘴）：嘴角寬度 ÷ 臉寬（用力時數值變小）
-  pucker: {
-    name: "章魚吸盤（嘟嘴）",
-    measure(lm, w = 1, h = 1) {
-      const faceW = dist2D(lm[LM.faceLeft], lm[LM.faceRight], w, h);
-      if (faceW === 0) return 0;
-      return dist2D(lm[LM.mouthLeft], lm[LM.mouthRight], w, h) / faceW;
-    },
-  },
+  // 原本的嘟嘴動作
+  pucker: Object.freeze({
+    name: "嘟嘴",
+    hint: "嘴唇往前嘟起來，像要親親",
+    points: [
+      LM.mouthLeft,
+      LM.mouthRight,
+      LM.faceLeft,
+      LM.faceRight
+    ],
+    measure: (lm, width, height) =>
+      dist(
+        lm[LM.mouthLeft],
+        lm[LM.mouthRight],
+        width,
+        height
+      ) / faceWidth(lm, width, height),
+  }),
 
-  // 我是演唱家（張大嘴）：上下唇內緣距離 ÷ 臉寬
-  mouthOpen: {
-    name: "我是演唱家（張大嘴）",
-    measure(lm, w = 1, h = 1) {
-      const faceW = dist2D(lm[LM.faceLeft], lm[LM.faceRight], w, h);
-      if (faceW === 0) return 0;
-      return dist2D(lm[LM.upperLipIn], lm[LM.lowerLipIn], w, h) / faceW;
-    },
-  },
+  // 新增：張大嘴動作
+  mouthOpen: Object.freeze({
+    name: "張大嘴",
+    hint: "嘴巴盡量張大",
+    points: [
+      LM.upperLipIn,
+      LM.lowerLipIn,
+      LM.faceLeft,
+      LM.faceRight
+    ],
+    measure: (lm, width, height) =>
+      dist(
+        lm[LM.upperLipIn],  // 上唇內緣（13）
+        lm[LM.lowerLipIn],  // 下唇內緣（14）
+        width,
+        height
+      ) / faceWidth(lm, width, height),
+  }),
 
-  // 露齒微笑：嘴角寬度 ÷ 臉寬（用力時數值變大）
-  smile: {
-    name: "露齒微笑",
-    measure(lm, w = 1, h = 1) {
-      const faceW = dist2D(lm[LM.faceLeft], lm[LM.faceRight], w, h);
-      if (faceW === 0) return 0;
-      return dist2D(lm[LM.mouthLeft], lm[LM.mouthRight], w, h) / faceW;
-    },
-  },
+    // 新增動作：咧嘴笑
+  smile: Object.freeze({
+    name: "咧嘴笑",
+    hint: "盡量向左右兩側展開嘴角，露出笑容",
+    // 使用 61、291 測量嘴角距離，234、454 測量臉寬
+    points: [LM.mouthLeft, LM.mouthRight, LM.faceLeft, LM.faceRight],
+    // 嘴角距離 ÷ 臉寬，咧嘴笑時數值通常會變大
+    measure: (lm, width, height) =>
+      dist(lm[LM.mouthLeft], lm[LM.mouthRight], width, height) / faceWidth(lm, width, height),
+  }),
 
-  // 和豚鼓鼓（左臉頰）
-  leftCheek: {
-    name: "和豚鼓鼓（左臉頰）",
-    measure(lm, w = 1, h = 1) {
-      return measureCheekPuff(lm, LM.cheekLeftLower, w, h);
-    },
-  },
+ // 新增：左臉頰鼓起
+  leftCheek: Object.freeze({
+    name: "左臉頰鼓起",
+    hint: "鼓起左邊臉頰，並用手指輕輕頂住",
 
-  // 和豚鼓鼓（右臉頰）
-  rightCheek: {
-    name: "和豚鼓鼓（右臉頰）",
-    measure(lm, w = 1, h = 1) {
-      return measureCheekPuff(lm, LM.cheekRightLower, w, h);
-    },
-  },
+    // 顯示左臉頰、鼻尖及兩眼外眼角的偵測點
+    points: [
+      LM.cheekLeftLower,
+      LM.noseTip,
+      LM.eyeOuterRight,
+      LM.eyeOuterLeft
+    ],
+
+    // 左臉頰到鼻尖的距離 ÷ 兩眼外眼角距離
+    // 用比例降低臉部遠近對量測值的影響
+    measure: (lm, width, height) =>
+      dist(
+        lm[LM.cheekLeftLower],
+        lm[LM.noseTip],
+        width,
+        height
+      ) /
+      dist(
+        lm[LM.eyeOuterRight],
+        lm[LM.eyeOuterLeft],
+        width,
+        height
+      ),
+  }),
+
+   // 新增：右臉頰鼓起
+  rightCheek: Object.freeze({
+    name: "右臉頰鼓起",
+    hint: "鼓起右邊臉頰，並用手指輕輕頂住",
+
+    // 顯示右臉頰、鼻尖及兩眼外眼角的偵測點
+    points: [
+      LM.cheekRightLower,
+      LM.noseTip,
+      LM.eyeOuterRight,
+      LM.eyeOuterLeft
+    ],
+
+    // 右臉頰到鼻尖的距離 ÷ 兩眼外眼角距離
+    // 使用比例降低臉部遠近對量測值的影響
+    measure: (lm, width, height) =>
+      dist(
+        lm[LM.cheekRightLower],
+        lm[LM.noseTip],
+        width,
+        height
+      ) /
+      dist(
+        lm[LM.eyeOuterRight],
+        lm[LM.eyeOuterLeft],
+        width,
+        height
+      ),
+  }),
 });
